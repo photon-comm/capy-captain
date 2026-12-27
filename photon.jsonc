@@ -4,7 +4,7 @@
   "compatibilityDate": "2026-10-13",
 
   "name": "capy-captain",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "title": "Capy Captain",
   "description": "Text your Capy Captain on iMessage or WhatsApp. A small proxy: your messages and files go to the Captain you pick, and everything it says comes back to your chat.",
   "icon": "./icon.svg",

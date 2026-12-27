@@ -75,4 +75,4 @@ The tests run the real proxy against local stand-ins for Photon and Capy.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The icon is Capy's logo. It belongs to Capy and isn't covered by this license.
