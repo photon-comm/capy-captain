@@ -122,17 +122,29 @@ export class FakePhoton {
       ...(options.parent && { parentMessageId: options.parent }),
     };
     this.history.push(message);
+    this.#push("message.received", message);
+    return message.id;
+  }
+
+  /** Votes on a poll the proxy sent, as the person it was sent to. No choices takes the vote back. */
+  vote(pollId: string, ...choices: number[]): void {
+    const poll = this.#outbound.get(pollId);
+    const options = poll.content.options.map(({ text }: any, n: number) => ({ id: `option-${n}`, text }));
+    const votes = choices.length ? [{ userId: poll.addressedTo.id, optionIds: choices.map((n) => `option-${n}`) }] : [];
+    this.#push("message.updated", { ...poll, content: { type: "poll", options, votes } });
+  }
+
+  #push(type: string, message: any): void {
     const event = {
       id: id("evt", ++this.#count),
-      type: "message.received",
+      type,
       apiVersion: "2026-07-01",
-      source: `${platform}.photon`,
+      source: `${message.platform}.photon`,
       timestamp: NOW,
       data: { projectId: PROJECT, object: message },
     };
     const seq = ++this.#seq;
     for (const socket of this.#sockets) socket.emit("delivery", event, { seq, replyExpected: false });
-    return message.id;
   }
 
   async #handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -150,8 +162,10 @@ export class FakePhoton {
       if (this.refuse(content)) {
         return reply(response, 422, { type: "about:blank", code: "UNSUPPORTED_CONTENT", title: "No", status: 422 });
       }
-      const { receivedBy, parentMessageId, ...message } = this.history.at(-1);
-      const outbound = { id: id("msg", ++this.#count), status: "dispatched", timestamps: { dispatchedAt: NOW }, content };
+      const { receivedBy, sentBy, parentMessageId, ...message } = this.history.at(-1);
+      const people = { sentBy: receivedBy, addressedTo: sentBy };
+      const status = { status: "dispatched", timestamps: { dispatchedAt: NOW } };
+      const outbound = { id: id("msg", ++this.#count), ...people, ...status, content };
       this.sent.push({ id: outbound.id, key: String(request.headers["idempotency-key"]), spaceId, senderId, content });
       this.#outbound.set(outbound.id, { ...message, ...outbound });
       return reply(response, 202, { ...message, ...outbound });

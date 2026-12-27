@@ -81,8 +81,11 @@ export class CaptainProxy {
         continue;
       }
       if (item.kind === "undecodable") console.error(`Skipped an event: ${item.error.message}`);
-      if (item.kind === "delivery" && !item.event.unknown && item.event.type === "message.received") {
-        const message = readInbound(item.event.data.object as Message);
+      if (item.kind === "delivery" && !item.event.unknown) {
+        const { id, type, data } = item.event;
+        let message: Inbound | undefined;
+        if (type === "message.received") message = readInbound(data.object as Message);
+        if (type === "message.updated") message = readVote(id, data.object as Message);
         if (message && this.#allows(message)) await this.#toCaptain(message);
       }
       this.#photonCursor = item.seq;
@@ -157,7 +160,8 @@ export class CaptainProxy {
       console.log("The Captain wrote, but nobody has messaged this line yet");
       return;
     }
-    if (message.text.trim()) await this.#sendText(chat, `capy:${message.id}`, tidy(message.text));
+    const { text, choices } = splitPoll(tidy(message.text));
+    if (text) await this.#sendText(chat, `capy:${message.id}`, text);
     for (const { file } of message.attachments ?? []) {
       const key = `capy:${message.id}:${file.fileId}`;
       try {
@@ -167,6 +171,7 @@ export class CaptainProxy {
         await this.#sendText(chat, `${key}:failed`, `I couldn't send ${file.name} here. Open it in Capy: https://capy.ai`);
       }
     }
+    if (choices.length > 0) await this.#sendPoll(chat, `capy:${message.id}:poll`, choices);
   }
 
   /** Passes on what the Captain is waiting for you to decide or do. */
@@ -216,6 +221,16 @@ export class CaptainProxy {
     }
   }
 
+  /** WhatsApp has no polls, so the choices go there as a list. */
+  async #sendPoll(chat: Chat, key: string, choices: string[]): Promise<void> {
+    try {
+      await this.#send(chat, key, { type: "poll", options: choices.map((text) => ({ text })) });
+    } catch (error) {
+      console.log(`Sent the choices as text: ${(error as Error).message}`);
+      await this.#sendText(chat, `${key}:text`, choices.map((choice) => `- ${choice}`).join("\n"));
+    }
+  }
+
   async #sendFile(chat: Chat, key: string, body: File): Promise<void> {
     const { id } = await this.#photon.projects.uploadAttachment({ path: this.#path, body });
     await this.#send(chat, key, { type: "attachment", attachmentId: id });
@@ -249,6 +264,28 @@ export function readInbound(message: Message): Inbound | undefined {
   };
 }
 
+/** Reads the person's vote on a poll the proxy sent. */
+function readVote(eventId: string, message: Message): Inbound | undefined {
+  if (message.platform !== "imessage" || message.content.type !== "poll") return undefined;
+  const { space, sentBy, addressedTo, content } = message;
+  if (space.platform === "UNKNOWN" || space.kind !== "direct") return undefined;
+  if (sentBy.platform === "UNKNOWN" || sentBy.kind !== "agent") return undefined;
+  if (!addressedTo || addressedTo.platform === "UNKNOWN") return undefined;
+  const chosen = content.votes?.find(({ userId }) => userId === addressedTo.id)?.optionIds ?? [];
+  const votes = content.options.filter(({ id }) => id && chosen.includes(id)).map(({ text }) => `"${text}"`);
+  if (votes.length === 0) return undefined;
+  const choices = content.options.map(({ text }) => text).join(" / ");
+  return {
+    id: eventId,
+    chat: { spaceId: space.id, senderId: sentBy.id },
+    line: sentBy.handle,
+    handles: [addressedTo.handle],
+    text: `Voted ${votes.join(" and ")} in the poll: ${choices}`,
+    attachmentIds: [],
+    reactedTo: undefined,
+  };
+}
+
 function readContent(content: Extract<Message, { platform: "imessage" | "whatsapp" }>["content"]) {
   const text: string[] = [];
   const attachmentIds: string[] = [];
@@ -268,6 +305,15 @@ function readContent(content: Extract<Message, { platform: "imessage" | "whatsap
 function stripTags(xml: string): string {
   const entities: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
   return xml.replace(/<[^>]+>/g, "").replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => entities[name]!);
+}
+
+/** Takes the choices off the end of a message: a line that says "Poll:", then a list of 2 to 12. */
+export function splitPoll(markdown: string): { text: string; choices: string[] } {
+  const text = markdown.trim();
+  const match = /(?:^|\n)[*_]*poll[*_]*:[*_]*\s*\n((?:[ \t]*[-*] .+(?:\n|$)){2,12})$/i.exec(text);
+  if (!match) return { text, choices: [] };
+  const choices = match[1]!.trim().split("\n").map((line) => line.replace(/^\s*[-*] /, "").replace(/\*\*|`/g, "").trim());
+  return { text: text.slice(0, match.index).trim(), choices };
 }
 
 /** Captains link to files and drives that only open in Capy, so keep just the label. */

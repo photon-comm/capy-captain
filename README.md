@@ -29,8 +29,17 @@ flowchart LR
 - **Reactions:** an iMessage reaction reaches the Captain as text, such as `Reacted with like to: "Shall I merge web#12?"`, so it can take a 👍 as your answer. Taking one back isn't passed on. Photon doesn't receive WhatsApp reactions.
 - **Replies:** they go to the chat that last wrote. If teammates also talk to the Captain in Capy, you see its replies to them too.
 - **Decisions:** when the Captain is waiting for you, you get the question as text and can answer in the chat. Entering a secret or signing in still happens in Capy.
+- **Polls:** a message that ends with `Poll:` and a list of choices becomes an iMessage poll. See below.
 - **Downtime:** nothing is replayed. Text again if you wrote while the proxy was down. What the Captain said is still in Capy.
 - **Groups** are ignored.
+
+### Polls
+
+Capy's API doesn't say which choices a decision has, so the Captain has to write them in its message. Tell it once:
+
+> When you want me to choose, end your message with a line that says `Poll:`, then a list of 2 to 12 short choices. Say what each choice is about, such as "Merge web#12" and "Hold web#12". Add this to your rules.
+
+Your vote goes to the Captain as soon as you tap, such as `Voted "Merge web#12" in the poll: Merge web#12 / Hold web#12`. If none of the choices fit, text your own answer instead. Taking a vote back isn't passed on. Polls need iOS 26 or later. WhatsApp shows the choices as a list, and you reply with text.
 
 Emoji avatars have no picture, so their contact card has only the name and number.
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { splitPoll } from "../src/proxy.ts";
 import { FakeCapy, FakePhoton, startProxy, until } from "./fakes.ts";
 
 let photon: FakePhoton;
@@ -183,6 +184,51 @@ test("a decision the Captain waits on is sent once", async () => {
   await until(() => texts().length === 2, "the next reply");
   assert.match(texts()[0], /Merge web#12[\s\S]*Reply here/);
   assert.equal(texts()[1], "done");
+});
+
+test("choices at the end of a message become a poll, and the vote reaches the Captain", async () => {
+  await start({ WELCOME_CARD: "false", ALLOWED_USERS: "+14155550123" });
+  photon.receive("hello");
+  await until(() => capy.messages.length === 1, "the message");
+  capy.say("Which limit do you want?\n\n**Poll:**\n- 100 per key\n- **500** per key\n- No limit\n");
+  await until(() => photon.sent.length === 2, "the question and its poll");
+  assert.deepEqual(texts(), ["Which limit do you want?"]);
+  const poll = photon.sent[1]!;
+  assert.deepEqual(poll.content, { type: "poll", options: [{ text: "100 per key" }, { text: "500 per key" }, { text: "No limit" }] });
+
+  photon.vote(poll.id, 0);
+  photon.vote(poll.id);
+  photon.vote(poll.id, 1, 2);
+  await until(() => capy.messages.length === 3, "both votes");
+  assert.deepEqual(capy.messages.slice(1).map(({ text }) => text), [
+    'Voted "100 per key" in the poll: 100 per key / 500 per key / No limit',
+    'Voted "500 per key" and "No limit" in the poll: 100 per key / 500 per key / No limit',
+  ]);
+  assert.notEqual(capy.messages[1].clientKey, capy.messages[2].clientKey);
+});
+
+test("choices arrive as a list where polls aren't supported", async () => {
+  await start({ WELCOME_CARD: "false" });
+  photon.receive("hello", { platform: "whatsapp" });
+  await until(() => capy.messages.length === 1, "the message");
+  photon.refuse = (content) => content.type === "poll";
+  capy.say("Ship it?\n\nPoll:\n- Ship web#12\n- Hold web#12");
+  await until(() => texts().length === 2, "the question and the list");
+  assert.deepEqual(texts(), ["Ship it?", "- Ship web#12\n- Hold web#12"]);
+});
+
+test("only a list of 2 to 12 choices under a poll line at the end is a poll", () => {
+  const list = (count: number) => Array.from({ length: count }, (_, n) => `- choice ${n}`).join("\n");
+  assert.equal(splitPoll(`Pick\n\nPoll:\n${list(12)}`).choices.length, 12);
+  for (const text of [
+    "Fixed two bugs:\n- one\n- two",
+    "We should run a poll:\n- one\n- two",
+    "Poll:\n- only one",
+    "Poll:\n- one\n- two\n\nThen I'll start.",
+    `Poll:\n${list(13)}`,
+  ]) {
+    assert.deepEqual(splitPoll(text), { text, choices: [] });
+  }
 });
 
 test("the sender hears about a failed message or an unknown Captain", async () => {
