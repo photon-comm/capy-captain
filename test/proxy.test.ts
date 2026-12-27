@@ -98,6 +98,26 @@ test("a reaction reaches the Captain with the message it's on", async () => {
   assert.equal(capy.uploads.get(capy.messages[3].files[0].fileId)!.toString(), "png bytes");
 });
 
+test("a reply reaches the Captain with the message it answers", async () => {
+  await start({ WELCOME_CARD: "false" });
+  photon.receive("hello");
+  await until(() => capy.messages.length === 1, "the message");
+  capy.say("Shall I merge web#12?", { file: { name: "shot.png", type: "image/png", bytes: Buffer.from("png bytes") } });
+  await until(() => photon.sent.length === 2, "the question and its file");
+  const photo = photon.file("photo.heic", "image/heic", Buffer.from("photo bytes"));
+  photon.receive("yes, go ahead", { parent: photon.sent[0]!.id });
+  photon.receive("crop this", { parent: photon.sent[1]!.id });
+  photon.receive({ type: "attachment", attachmentId: photo }, { parent: photon.sent[0]!.id });
+  photon.receive("never mind", { parent: "pho_msg_00000000000000000000000999" });
+  await until(() => capy.messages.length === 5, "the replies");
+  assert.deepEqual(capy.messages.slice(1).map(({ text }) => text), [
+    'Replying to: "Shall I merge web#12?"\n\nyes, go ahead',
+    "Replying to: a file\n\ncrop this",
+    'Replying to: "Shall I merge web#12?"\n\n(no text, see the attached file)',
+    "never mind",
+  ]);
+});
+
 test("the Captain's messages and files go to the chat that wrote last", async () => {
   capy.say("old news", { createdAt: "2020-01-01T00:00:00Z" });
   await start({ WELCOME_CARD: "false" });

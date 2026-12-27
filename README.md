@@ -26,8 +26,8 @@ flowchart LR
 
 - **First message:** it isn't passed on. The person gets a contact card with the Captain's name, picture and number to save. Set `WELCOME_CARD` to `false` to pass every message on.
 - **While the Captain works:** your message reaches it at its next step, without stopping what it's doing. "Read" means the Captain has it.
-- **Reactions:** an iMessage reaction reaches the Captain as text, such as `Reacted with like to: "Shall I merge web#12?"`, so it can take a 👍 as your answer. Taking one back isn't passed on. Photon doesn't receive WhatsApp reactions.
-- **Replies:** they go to the chat that last wrote. If teammates also talk to the Captain in Capy, you see its replies to them too.
+- **Reactions and replies:** Capy's API has neither, so they reach the Captain as text that quotes the message they are on. A 👍 becomes `Reacted with like to: "Shall I merge web#12?"`, and the Captain can take it as your answer. Taking a reaction back isn't passed on. Photon doesn't receive WhatsApp reactions.
+- **The Captain's answers** go to the chat that last wrote. If teammates also talk to the Captain in Capy, you see its replies to them too.
 - **Decisions:** when the Captain is waiting for you, you get the question as text and can answer in the chat. Entering a secret or signing in still happens in Capy.
 - **Downtime:** nothing is replayed. Text again if you wrote while the proxy was down. What the Captain said is still in Capy.
 - **Groups** are ignored.

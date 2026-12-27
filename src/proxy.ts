@@ -15,8 +15,9 @@ interface Inbound {
   handles: string[];
   text: string;
   attachmentIds: string[];
-  /** The message a reaction is on. */
-  reactedTo: string | undefined;
+  /** The message this one replies or reacts to. */
+  parentId: string | undefined;
+  isReaction: boolean;
 }
 
 /** Passes messages between one Captain and the chat that last wrote to it. */
@@ -106,7 +107,7 @@ export class CaptainProxy {
   }
 
   async #toCaptain(message: Inbound): Promise<void> {
-    const { id, chat, text, attachmentIds, reactedTo } = message;
+    const { id, chat, text, attachmentIds, parentId, isReaction } = message;
     if (!text && attachmentIds.length === 0) return;
     try {
       if (!this.#captain) throw new Error(this.#problem);
@@ -116,8 +117,10 @@ export class CaptainProxy {
       }
       this.#chat = chat;
       const files = await Promise.all(attachmentIds.map((attachmentId) => this.#download(attachmentId)));
-      const target = reactedTo ? await this.#quote(reactedTo) : "";
-      await this.#capy.send(this.#captain.id, id, text + target || "(no text, see the attached file)", files);
+      let body = text || "(no text, see the attached file)";
+      const quote = parentId && (await this.#quote(parentId));
+      if (quote) body = isReaction ? `${body} to: ${quote}` : `Replying to: ${quote}\n\n${body}`;
+      await this.#capy.send(this.#captain.id, id, body, files);
       // "Read" on the phone means the Captain has the message.
       await this.#photon.projects.markSpaceRead({ path: { ...this.#path, spaceId: chat.spaceId } }).catch(() => {});
     } catch (error) {
@@ -187,13 +190,13 @@ export class CaptainProxy {
     return !allowedUsers || handles.some((handle) => allowedUsers.has(normalizeHandle(handle)));
   }
 
-  /** Says which message a reaction is on. The reaction still counts if that message can't be read. */
-  async #quote(messageId: string): Promise<string> {
+  /** Capy's API has no replies or reactions, so the message they are on is quoted. Without it they are still passed on. */
+  async #quote(messageId: string): Promise<string | undefined> {
     const message = await this.#photon.projects.getMessage({ path: { ...this.#path, messageId } }).catch(() => undefined);
-    if (message?.platform !== "imessage" && message?.platform !== "whatsapp") return "";
+    if (message?.platform !== "imessage" && message?.platform !== "whatsapp") return undefined;
     const text = readContent(message.content).text.replace(/\s+/g, " ");
-    if (!text) return " to a file";
-    return ` to: "${text.length > 200 ? `${text.slice(0, 200)}…` : text}"`;
+    if (!text) return "a file";
+    return `"${text.length > 200 ? `${text.slice(0, 200)}…` : text}"`;
   }
 
   async #download(attachmentId: string): Promise<File> {
@@ -245,7 +248,8 @@ export function readInbound(message: Message): Inbound | undefined {
     line: numberOf(receivedBy) ?? receivedBy.handle,
     handles: [sentBy.handle, numberOf(sentBy) ?? ""],
     ...readContent(content),
-    reactedTo: content.type === "reaction" ? parentMessageId : undefined,
+    parentId: parentMessageId,
+    isReaction: content.type === "reaction",
   };
 }
 
