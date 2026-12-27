@@ -4,9 +4,9 @@
   "compatibilityDate": "2026-10-13",
 
   "name": "capy-captain",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "Capy Captain",
-  "description": "Text your Capy Captain on iMessage or WhatsApp. A small proxy: your messages and files go to the Captain you pick, and everything it says comes back to your chat.",
+  "description": "Text your Capy Captain on iMessage or WhatsApp. Hand off work, hear back as its crew ships, and make the calls that need you, right from your phone.",
   "icon": "./icon.svg",
   "categories": ["assistant", "agent", "coding"],
   "author": { "name": "Photon", "url": "https://photon.codes" },
