@@ -1,0 +1,63 @@
+{
+  "$schema": "https://photon.codes/schema/template/v1.json",
+  "specVersion": 1,
+  "compatibilityDate": "2026-10-13",
+
+  "name": "capy-captain",
+  "version": "0.1.0",
+  "title": "Capy Captain",
+  "description": "Text your Capy Captain on iMessage or WhatsApp. A small proxy: your messages and files go to the Captain you pick, and everything it says comes back to your chat.",
+  "icon": "./icon.svg",
+  "categories": ["assistant", "agent", "coding"],
+  "author": { "name": "Photon", "url": "https://photon.codes" },
+  "license": "MIT",
+
+  "channels": [
+    { "type": "imessage", "lines": ["shared", "dedicated"], "defaultLine": "shared" },
+    { "type": "whatsapp_personal", "lines": ["shared", "dedicated"], "defaultLine": "shared" }
+  ],
+
+  // A Captain can reply hours later, so the proxy stays connected instead of answering webhooks.
+  "delivery": { "type": "stream" },
+
+  "bindings": {
+    "PHOTON_PROJECT_ID": "photon.project.id",
+    "PHOTON_API_KEY": "photon.project.secret",
+    "PHOTON_API_URL": "photon.api.url"
+  },
+
+  "vars": {
+    "CAPY_API_KEY": {
+      "type": "secret",
+      "title": "Capy API key",
+      "description": "Sends your messages to the Captain and reads what it says. Your own key makes the messages come from you.",
+      "link": "https://capy.ai/settings/api",
+      "pattern": "^capy_"
+    },
+    "CAPY_CAPTAIN": {
+      "title": "Captain",
+      "description": "The name of the Captain to text, or its ID if two share a name.",
+      "placeholder": "Barbara"
+    },
+    "ALLOWED_USERS": {
+      "title": "Who can message the Captain",
+      "description": "Phone numbers (+14155550123) or iMessage emails, separated by commas. Blank allows anyone who can reach the line. Set it on a dedicated line, where that is anyone with the number.",
+      "placeholder": "+14155550123",
+      "required": false
+    },
+    "WELCOME_CARD": {
+      "type": "boolean",
+      "title": "Welcome with a contact card",
+      "description": "Answers each person's first message with the Captain's contact card to save, and doesn't pass that message on.",
+      "default": true
+    }
+  },
+
+  "hosts": {
+    "railway": {
+      "build": { "type": "dockerfile", "path": "Dockerfile" },
+      "restartPolicy": "always"
+    }
+  },
+  "selfRun": { "guide": "./README.md#run-it-yourself", "envFile": ".env" }
+}

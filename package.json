@@ -1,0 +1,25 @@
+{
+  "name": "capy-captain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Text your Capy Captain on iMessage or WhatsApp through Photon.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.ts",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@photon-ai/api": "0.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "socket.io": "4.8.3",
+    "typescript": "7.0.2"
+  }
+}
