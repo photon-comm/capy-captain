@@ -32,6 +32,7 @@ test("the first message gets a contact card and isn't passed on, the second is",
   await start();
   photon.receive("hi");
   await until(() => texts().length === 1, "the welcome text");
+  assert.match(texts()[0], /I'm Barbara, your Capy Captain/);
   assert.equal(photon.sent[0]!.content.type, "attachment");
   const card = photon.uploads[0]!.toString();
   assert.match(card, /BEGIN:VCARD\r\n[\s\S]*FN:Barbara\r\n[\s\S]*TEL;TYPE=CELL:\+14155550999\r\n[\s\S]*END:VCARD/);
@@ -167,7 +168,7 @@ test("the sender hears about a failed message or an unknown Captain", async () =
   capy.down = true;
   photon.receive("hello");
   await until(() => texts().length === 1, "the failure note");
-  assert.match(texts()[0], /didn't reach the Captain/);
+  assert.match(texts()[0], /didn't reach me/);
   await proxy!.stop();
 
   await start({ CAPY_CAPTAIN: "nobody" });

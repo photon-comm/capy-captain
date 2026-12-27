@@ -25,7 +25,7 @@ export class CaptainProxy {
   readonly #path: { projectId: string };
   readonly #startedAt = Date.now();
   #captain: Captain | undefined;
-  #problem = "Still connecting to the Captain. Try again in a moment.";
+  #problem = "I'm still getting connected. Try me again in a moment.";
   #chat: Chat | undefined;
   #photonCursor = 0;
   #capyCursor: string | undefined;
@@ -56,7 +56,7 @@ export class CaptainProxy {
       this.#askKey = this.#captain.ask?.key;
       console.log(`Connected to ${this.#captain.name} (${this.#captain.id})`);
     } catch (error) {
-      this.#problem = `I can't reach the Captain. ${(error as Error).message}`;
+      this.#problem = `I can't reach your Captain right now. ${(error as Error).message}`;
       throw error;
     }
   }
@@ -119,7 +119,7 @@ export class CaptainProxy {
       await this.#photon.projects.markSpaceRead({ path: { ...this.#path, spaceId: chat.spaceId } }).catch(() => {});
     } catch (error) {
       console.error("Couldn't pass a message to the Captain:", error);
-      const reason = this.#captain ? "That didn't reach the Captain. Please send it again." : this.#problem;
+      const reason = this.#captain ? "That one didn't reach me. Mind sending it again?" : this.#problem;
       await this.#sendText(chat, `failed:${id}`, reason);
     }
   }
@@ -140,7 +140,11 @@ export class CaptainProxy {
   async #welcome({ id, chat, line }: Inbound, captain: Captain): Promise<void> {
     const card = await contactCard(captain.name, line, captain.avatar);
     await this.#sendFile(chat, `welcome:${id}:card`, card);
-    const text = `This is ${captain.name}. Save the contact, then send your message. I didn't pass this first one on.`;
+    const text = [
+      `Hey, I'm ${captain.name}, your Capy Captain 👋`,
+      "Save my contact, then tell me what you need. My crew's ready.",
+      "If you already asked for something, send it once more so I don't miss it.",
+    ].join("\n\n");
     await this.#sendText(chat, `welcome:${id}`, text);
   }
 
@@ -168,8 +172,11 @@ export class CaptainProxy {
     if (!ask || ask.key === this.#askKey) return;
     this.#askKey = ask.key;
     if (!this.#chat || !ask.text) return;
-    const how = ask.kind === "conversation" ? "Reply here to answer." : "Do this one in Capy: https://capy.ai";
-    await this.#sendText(this.#chat, `ask:${ask.key}:${Date.now()}`, `The Captain needs you: ${ask.text}\n\n${how}`);
+    const how =
+      ask.kind === "conversation"
+        ? "Reply here and I'll take it from there."
+        : "This one's waiting for you in Capy: https://capy.ai";
+    await this.#sendText(this.#chat, `ask:${ask.key}:${Date.now()}`, `I need you on this one: ${ask.text}\n\n${how}`);
   }
 
   #allows({ handles }: Inbound): boolean {
