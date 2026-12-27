@@ -76,6 +76,28 @@ test("text, photos and voice notes reach the Captain and are marked read", async
   await until(() => photon.reads.length === 2, "read receipts");
 });
 
+test("a reaction reaches the Captain with the message it's on", async () => {
+  await start({ WELCOME_CARD: "false" });
+  photon.receive("hello");
+  await until(() => capy.messages.length === 1, "the message");
+  capy.say("Tests pass.\n\nShall I merge web#12?");
+  capy.say("x".repeat(300));
+  await until(() => photon.sent.length === 2, "both replies");
+  const image = photon.file("tapback.png", "image/png", Buffer.from("png bytes"));
+  photon.receive({ type: "reaction", kind: "native", reaction: "like" }, { parent: photon.sent[0]!.id });
+  photon.receive({ type: "reaction", reaction: "🎉" }, { parent: photon.sent[1]!.id });
+  photon.receive({ type: "reaction", kind: "image", attachmentId: image }, { parent: photon.sent[0]!.id });
+  photon.receive({ type: "reaction", reaction: "👀" }, { parent: "pho_msg_00000000000000000000000999" });
+  await until(() => capy.messages.length === 5, "the reactions");
+  assert.deepEqual(capy.messages.slice(1).map(({ text }) => text), [
+    'Reacted with like to: "Tests pass. Shall I merge web#12?"',
+    `Reacted with 🎉 to: "${"x".repeat(200)}…"`,
+    'Reacted with the attached image to: "Tests pass. Shall I merge web#12?"',
+    "Reacted with 👀",
+  ]);
+  assert.equal(capy.uploads.get(capy.messages[3].files[0].fileId)!.toString(), "png bytes");
+});
+
 test("the Captain's messages and files go to the chat that wrote last", async () => {
   capy.say("old news", { createdAt: "2020-01-01T00:00:00Z" });
   await start({ WELCOME_CARD: "false" });

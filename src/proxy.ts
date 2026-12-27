@@ -15,6 +15,8 @@ interface Inbound {
   handles: string[];
   text: string;
   attachmentIds: string[];
+  /** The message a reaction is on. */
+  reactedTo: string | undefined;
 }
 
 /** Passes messages between one Captain and the chat that last wrote to it. */
@@ -104,7 +106,7 @@ export class CaptainProxy {
   }
 
   async #toCaptain(message: Inbound): Promise<void> {
-    const { id, chat, text, attachmentIds } = message;
+    const { id, chat, text, attachmentIds, reactedTo } = message;
     if (!text && attachmentIds.length === 0) return;
     try {
       if (!this.#captain) throw new Error(this.#problem);
@@ -114,7 +116,8 @@ export class CaptainProxy {
       }
       this.#chat = chat;
       const files = await Promise.all(attachmentIds.map((attachmentId) => this.#download(attachmentId)));
-      await this.#capy.send(this.#captain.id, id, text || "(no text, see the attached file)", files);
+      const target = reactedTo ? await this.#quote(reactedTo) : "";
+      await this.#capy.send(this.#captain.id, id, text + target || "(no text, see the attached file)", files);
       // "Read" on the phone means the Captain has the message.
       await this.#photon.projects.markSpaceRead({ path: { ...this.#path, spaceId: chat.spaceId } }).catch(() => {});
     } catch (error) {
@@ -184,6 +187,15 @@ export class CaptainProxy {
     return !allowedUsers || handles.some((handle) => allowedUsers.has(normalizeHandle(handle)));
   }
 
+  /** Says which message a reaction is on. The reaction still counts if that message can't be read. */
+  async #quote(messageId: string): Promise<string> {
+    const message = await this.#photon.projects.getMessage({ path: { ...this.#path, messageId } }).catch(() => undefined);
+    if (message?.platform !== "imessage" && message?.platform !== "whatsapp") return "";
+    const text = readContent(message.content).text.replace(/\s+/g, " ");
+    if (!text) return " to a file";
+    return ` to: "${text.length > 200 ? `${text.slice(0, 200)}…` : text}"`;
+  }
+
   async #download(attachmentId: string): Promise<File> {
     const path = { ...this.#path, attachmentId };
     const [info, blob] = await Promise.all([
@@ -221,7 +233,7 @@ export class CaptainProxy {
 /** Reads a direct iMessage or WhatsApp message from a person. Anything else is undefined. */
 export function readInbound(message: Message): Inbound | undefined {
   if (message.platform !== "imessage" && message.platform !== "whatsapp") return undefined;
-  const { id, space, sentBy, receivedBy, content } = message;
+  const { id, space, sentBy, receivedBy, content, parentMessageId } = message;
   if (space.platform === "UNKNOWN" || space.kind !== "direct") return undefined;
   if (sentBy.platform === "UNKNOWN" || sentBy.kind !== "human") return undefined;
   if (!receivedBy || receivedBy.platform === "UNKNOWN") return undefined;
@@ -233,6 +245,7 @@ export function readInbound(message: Message): Inbound | undefined {
     line: numberOf(receivedBy) ?? receivedBy.handle,
     handles: [sentBy.handle, numberOf(sentBy) ?? ""],
     ...readContent(content),
+    reactedTo: content.type === "reaction" ? parentMessageId : undefined,
   };
 }
 
@@ -242,6 +255,11 @@ function readContent(content: Extract<Message, { platform: "imessage" | "whatsap
   for (const part of content.type === "group" ? content.parts : [content]) {
     if (part.type === "text") text.push(part.format === "xml" ? stripTags(part.text) : part.text);
     if (part.type === "attachment" || part.type === "voice") attachmentIds.push(part.attachmentId);
+    if (part.type === "reaction") {
+      const isImage = "attachmentId" in part;
+      if (isImage) attachmentIds.push(part.attachmentId);
+      text.push(`Reacted with ${isImage ? "the attached image" : part.reaction}`);
+    }
   }
   return { text: text.join("\n").trim(), attachmentIds };
 }

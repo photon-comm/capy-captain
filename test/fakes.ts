@@ -43,16 +43,18 @@ export interface InboundOptions {
   content?: unknown;
   platform?: "imessage" | "whatsapp";
   phoneNumber?: string;
+  parent?: string;
 }
 
 /** Photon's REST API and Socket.IO event stream, as far as the proxy uses them. */
 export class FakePhoton {
   url = "";
-  sent: { key: string; spaceId: string; senderId: string; content: any }[] = [];
+  sent: { id: string; key: string; spaceId: string; senderId: string; content: any }[] = [];
   uploads: Buffer[] = [];
   reads: string[] = [];
   refuse: (content: any) => boolean = () => false;
   readonly history: any[] = [];
+  readonly #outbound = new Map<string, any>();
   readonly #files = new Map<string, { name: string; type: string; bytes: Buffer }>();
   readonly #sockets = new Set<any>();
   #count = 100;
@@ -117,6 +119,7 @@ export class FakePhoton {
       updatedAt: NOW,
       deletedAt: null,
       timestamps: { receivedAt: NOW },
+      ...(options.parent && { parentMessageId: options.parent }),
     };
     this.history.push(message);
     const event = {
@@ -147,10 +150,17 @@ export class FakePhoton {
       if (this.refuse(content)) {
         return reply(response, 422, { type: "about:blank", code: "UNSUPPORTED_CONTENT", title: "No", status: 422 });
       }
-      this.sent.push({ key: String(request.headers["idempotency-key"]), spaceId, senderId, content });
-      const { receivedBy, ...message } = this.history.at(-1);
+      const { receivedBy, parentMessageId, ...message } = this.history.at(-1);
       const outbound = { id: id("msg", ++this.#count), status: "dispatched", timestamps: { dispatchedAt: NOW }, content };
+      this.sent.push({ id: outbound.id, key: String(request.headers["idempotency-key"]), spaceId, senderId, content });
+      this.#outbound.set(outbound.id, { ...message, ...outbound });
       return reply(response, 202, { ...message, ...outbound });
+    }
+    const messageId = /^\/messages\/(.+)$/.exec(path)?.[1];
+    if (messageId) {
+      const message = this.#outbound.get(messageId) ?? this.history.find((item) => item.id === messageId);
+      if (message) return reply(response, 200, message);
+      return reply(response, 404, { type: "about:blank", code: "NOT_FOUND", title: "No", status: 404 });
     }
     if (request.method === "POST" && path === "/attachments") {
       this.uploads.push(body);

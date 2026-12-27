@@ -1,6 +1,6 @@
 {
   "name": "capy-captain",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Text your Capy Captain on iMessage or WhatsApp through Photon.",
   "license": "MIT",
